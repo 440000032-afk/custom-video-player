@@ -89,6 +89,7 @@ function clearPlayer() {
   syncTimer = null;
   if (activePlayer?.destroy) activePlayer.destroy();
   activePlayer = null;
+  document.querySelector(".player-card").classList.remove("is-loading");
   setControlsEnabled(false);
   elements.stage.replaceChildren(elements.empty);
   elements.empty.hidden = false;
@@ -178,6 +179,7 @@ function bindDirectVideo(source, sequence) {
   activePlayer = player;
   video.addEventListener("loadedmetadata", () => {
     if (sequence !== generation) return;
+    document.querySelector(".player-card").classList.remove("is-loading");
     player.captionsAvailable = getTextTracks().length > 0;
     setControlsEnabled(true);
     beginSync();
@@ -189,7 +191,10 @@ function bindDirectVideo(source, sequence) {
   video.addEventListener("play", updateControls);
   video.addEventListener("pause", updateControls);
   video.addEventListener("error", () => {
-    if (sequence === generation) setStatus("The video could not be loaded. Check the URL and that the file is publicly accessible.", true);
+    if (sequence === generation) {
+      document.querySelector(".player-card").classList.remove("is-loading");
+      setStatus("The video could not be loaded. Check the URL and that the file is publicly accessible.", true);
+    }
   });
   video.load();
 }
@@ -227,6 +232,7 @@ async function bindYouTube(source, sequence) {
     events: {
       onReady: (event) => {
         if (sequence !== generation) return;
+        document.querySelector(".player-card").classList.remove("is-loading");
         const yt = event.target;
         activePlayer = {
           captionsAvailable: typeof yt.loadModule === "function",
@@ -254,7 +260,12 @@ async function bindYouTube(source, sequence) {
         setStatus("YouTube video ready.");
       },
       onStateChange: () => { if (sequence === generation) updateControls(); },
-      onError: () => { if (sequence === generation) setStatus("YouTube could not play this video. It may be private or embedding may be disabled.", true); }
+      onError: () => {
+        if (sequence === generation) {
+          document.querySelector(".player-card").classList.remove("is-loading");
+          setStatus("YouTube could not play this video. It may be private or embedding may be disabled.", true);
+        }
+      }
     }
   });
   activePlayer = { destroy: () => player.destroy() };
@@ -319,6 +330,7 @@ async function bindVimeo(source, sequence) {
   };
   vimeo.on("loaded", async (data) => {
     if (sequence !== generation) return;
+    document.querySelector(".player-card").classList.remove("is-loading");
     state.duration = data.duration || 0;
     try {
       state.captionsAvailable = (await vimeo.getTextTracks()).length > 0;
@@ -337,11 +349,17 @@ async function bindVimeo(source, sequence) {
   vimeo.on("pause", () => { state.playing = false; updateControls(); });
   vimeo.on("volumechange", (data) => { state.volume = data.volume; updateControls(); });
   vimeo.on("playbackratechange", (data) => { state.rate = data.playbackRate; updateControls(); });
-  vimeo.on("error", () => { if (sequence === generation) setStatus("Vimeo could not play this video. It may be private or embedding may be disabled.", true); });
+  vimeo.on("error", () => {
+    if (sequence === generation) {
+      document.querySelector(".player-card").classList.remove("is-loading");
+      setStatus("Vimeo could not play this video. It may be private or embedding may be disabled.", true);
+    }
+  });
 }
 
 async function loadSource(raw, localFile = null) {
   clearPlayer();
+  document.querySelector(".player-card").classList.add("is-loading");
   const sequence = generation;
   try {
     let source;
