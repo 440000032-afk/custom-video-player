@@ -6,45 +6,42 @@ const elements = {
   source: document.querySelector("#source-url"),
   file: document.querySelector("#video-file"),
   stage: document.querySelector("#player-stage"),
+  card: document.querySelector(".player-card"),
   empty: document.querySelector("#empty-state"),
   status: document.querySelector("#status"),
-  play: document.querySelector("#play-pause"),
-  mute: document.querySelector("#mute"),
-  seek: document.querySelector("#seek"),
-  volume: document.querySelector("#volume"),
-  current: document.querySelector("#current-time"),
-  duration: document.querySelector("#duration"),
-  speed: document.querySelector("#speed"),
-  captions: document.querySelector("#captions"),
-  fullscreen: document.querySelector("#fullscreen"),
   embedToggle: document.querySelector("#embed-toggle"),
   embedPanel: document.querySelector("#embed-panel"),
   embedCode: document.querySelector("#embed-code"),
-  copyEmbed: document.querySelector("#copy-embed")
+  copyEmbed: document.querySelector("#copy-embed"),
+  brandName: document.querySelector("#brand-name"),
+  logoUrl: document.querySelector("#brand-logo-url"),
+  logo: document.querySelector("#brand-logo"),
+  watermarkName: document.querySelector("#watermark-name"),
+  accent: document.querySelector("#accent-color"),
+  accentValue: document.querySelector("#accent-value"),
+  corners: document.querySelector("#corner-style"),
+  ratio: document.querySelector("#aspect-ratio"),
+  reset: document.querySelector("#reset-custom")
 };
 
-const controls = [elements.play, elements.mute, elements.seek, elements.volume, elements.speed, elements.captions, elements.fullscreen];
-let activePlayer = null;
+const defaults = {
+  brand: "frameplay",
+  logo: "",
+  accent: "#c5f277",
+  radius: "16px",
+  ratio: "16 / 9"
+};
+const storageKey = "frameplay.customization.v1";
+const allowedRadii = new Set(["0px", "8px", "16px", "24px"]);
+const allowedRatios = new Set(["16 / 9", "4 / 3", "1 / 1", "21 / 9"]);
+let settings = { ...defaults };
+let player = null;
 let generation = 0;
 let localObjectUrl = null;
-let youtubeApiPromise = null;
-let vimeoApiPromise = null;
-let syncTimer = null;
 
 function setStatus(message, isError = false) {
   elements.status.textContent = message;
   elements.status.dataset.error = String(isError);
-}
-
-function formatTime(seconds) {
-  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
-  const whole = Math.floor(seconds);
-  const minutes = Math.floor(whole / 60);
-  const remainder = String(whole % 60).padStart(2, "0");
-  if (minutes >= 60) {
-    return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}:${remainder}`;
-  }
-  return `${minutes}:${remainder}`;
 }
 
 function classifySource(raw) {
@@ -78,303 +75,183 @@ function classifySource(raw) {
   return { type: "file", url: url.href };
 }
 
-function setControlsEnabled(enabled) {
-  for (const control of controls) control.disabled = !enabled;
-  elements.captions.disabled = !enabled || !activePlayer?.captionsAvailable;
+function escapeHtml(value) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[character]);
+}
+
+function isValidLogoUrl(value) {
+  if (!value) return true;
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function applySettings() {
+  document.documentElement.style.setProperty("--accent", settings.accent);
+  document.documentElement.style.setProperty("--player-radius", settings.radius);
+  document.documentElement.style.setProperty("--player-ratio", settings.ratio);
+  elements.brandName.value = settings.brand;
+  elements.logoUrl.value = settings.logo;
+  elements.accent.value = settings.accent;
+  elements.accentValue.textContent = settings.accent.toUpperCase();
+  elements.corners.value = settings.radius;
+  elements.ratio.value = settings.ratio;
+  elements.watermarkName.textContent = settings.brand || defaults.brand;
+  elements.logo.hidden = !settings.logo;
+  if (settings.logo) elements.logo.src = settings.logo;
+  else elements.logo.removeAttribute("src");
+}
+
+function saveSettings() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(settings));
+  } catch {
+    setStatus("Customization is active, but your browser could not save it for next time.");
+  }
+}
+
+function updateSettings(changes, persist = true) {
+  settings = { ...settings, ...changes };
+  applySettings();
+  if (persist) saveSettings();
+}
+
+function readStoredSettings() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(storageKey) || "{}");
+    const accent = typeof stored.accent === "string" && CSS.supports("color", stored.accent)
+      ? stored.accent
+      : defaults.accent;
+    return {
+      brand: typeof stored.brand === "string" ? stored.brand.slice(0, 40) : defaults.brand,
+      logo: typeof stored.logo === "string" && isValidLogoUrl(stored.logo) ? stored.logo : defaults.logo,
+      accent,
+      radius: allowedRadii.has(stored.radius) ? stored.radius : defaults.radius,
+      ratio: allowedRatios.has(stored.ratio) ? stored.ratio : defaults.ratio
+    };
+  } catch {
+    return { ...defaults };
+  }
+}
+
+function readEmbedSettings(parameters) {
+  const brand = parameters.get("brand");
+  const logo = parameters.get("logo");
+  const accent = parameters.get("accent");
+  const radius = parameters.get("radius");
+  const ratio = parameters.get("ratio");
+  return {
+    brand: brand === null ? settings.brand : brand.slice(0, 40),
+    logo: logo !== null && isValidLogoUrl(logo) ? logo : (logo === null ? settings.logo : ""),
+    accent: accent !== null && CSS.supports("color", accent) ? accent : settings.accent,
+    radius: radius !== null && allowedRadii.has(radius) ? radius : settings.radius,
+    ratio: ratio !== null && allowedRatios.has(ratio) ? ratio : settings.ratio
+  };
 }
 
 function clearPlayer() {
   generation += 1;
-  clearInterval(syncTimer);
-  syncTimer = null;
-  if (activePlayer?.destroy) activePlayer.destroy();
-  activePlayer = null;
-  document.querySelector(".player-card").classList.remove("is-loading");
-  setControlsEnabled(false);
-  elements.stage.replaceChildren(elements.empty);
+  if (player) {
+    player.destroy();
+    player = null;
+  }
+  elements.card.classList.remove("is-loading", "has-source");
+  elements.stage.replaceChildren(elements.empty, document.querySelector("#player-watermark"));
   elements.empty.hidden = false;
   elements.embedToggle.hidden = true;
   elements.embedPanel.hidden = true;
   elements.embedToggle.setAttribute("aria-expanded", "false");
-  elements.current.textContent = "0:00";
-  elements.duration.textContent = "0:00";
-  elements.seek.value = "0";
-  elements.seek.max = "1000";
-  elements.play.setAttribute("aria-label", "Play");
-  elements.play.firstElementChild.textContent = "▶";
-  elements.captions.setAttribute("aria-pressed", "false");
-  elements.volume.value = "1";
-  elements.mute.setAttribute("aria-label", "Mute");
-  elements.speed.value = "1";
   if (localObjectUrl) {
     URL.revokeObjectURL(localObjectUrl);
     localObjectUrl = null;
   }
 }
 
-function updateControls() {
-  if (!activePlayer) return;
-  const duration = activePlayer.getDuration();
-  const currentTime = activePlayer.getCurrentTime();
-  const volume = activePlayer.getVolume();
-  const playing = activePlayer.isPlaying();
-  if (Number.isFinite(duration) && duration > 0) {
-    elements.duration.textContent = formatTime(duration);
-    elements.seek.max = String(Math.round(duration * 10));
-    elements.seek.value = String(Math.round(Math.min(currentTime, duration) * 10));
-  } else {
-    elements.duration.textContent = "0:00";
-    elements.seek.value = "0";
+function getPlyrOptions() {
+  return {
+    autoplay: false,
+    muted: false,
+    clickToPlay: true,
+    hideControls: true,
+    resetOnEnd: false,
+    tooltips: { controls: true, seek: true },
+    controls: [
+      "play-large", "play", "progress", "current-time", "duration",
+      "mute", "volume", "captions", "settings", "pip", "fullscreen"
+    ],
+    settings: ["captions", "speed"],
+    speed: { selected: 1, options: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] },
+    captions: { active: false, language: "auto", update: true },
+    youtube: { noCookie: true, rel: 0, modestbranding: 1, playsinline: 1 },
+    vimeo: { byline: false, title: false, portrait: false, transparent: false }
+  };
+}
+
+function markReady(sequence, source) {
+  if (sequence !== generation) return;
+  elements.card.classList.remove("is-loading");
+  elements.card.classList.add("has-source");
+  elements.empty.hidden = true;
+  elements.embedToggle.hidden = Boolean(source.local);
+  setStatus(source.local ? "Playing a local file. It stays on this device." : "Video ready. Make it yours.");
+}
+
+function attachPlayer(media, source, sequence) {
+  if (!window.Plyr) throw new Error("The Plyr player library could not be loaded. Check your connection and reload.");
+  elements.stage.replaceChildren(media, document.querySelector("#player-watermark"));
+  elements.card.classList.add("has-source");
+  elements.empty.hidden = true;
+  player = new window.Plyr(media, getPlyrOptions());
+  player.on("ready", () => markReady(sequence, source));
+  player.on("error", () => {
+    if (sequence !== generation) return;
+    elements.card.classList.remove("is-loading");
+    setStatus("The player could not load this video. Check the URL and source permissions.", true);
+  });
+  if (source.type === "file") {
+    player.once("loadedmetadata", () => markReady(sequence, source));
   }
-  elements.current.textContent = formatTime(currentTime);
-  elements.play.setAttribute("aria-label", playing ? "Pause" : "Play");
-  elements.play.firstElementChild.textContent = playing ? "Ⅱ" : "▶";
-  elements.volume.value = String(Number.isFinite(volume) ? volume : 1);
-  elements.mute.setAttribute("aria-label", volume <= 0 ? "Unmute" : "Mute");
-  if (activePlayer.getPlaybackRate) elements.speed.value = String(activePlayer.getPlaybackRate());
-}
-
-function beginSync() {
-  clearInterval(syncTimer);
-  updateControls();
-  syncTimer = window.setInterval(updateControls, 500);
-}
-
-function bindDirectVideo(source, sequence) {
-  const video = document.createElement("video");
-  video.playsInline = true;
-  video.preload = "metadata";
-  video.setAttribute("aria-label", "Video content");
-  video.src = source.url;
-  elements.stage.replaceChildren(video);
-  elements.empty.hidden = true;
-
-  const getTextTracks = () => Array.from(video.textTracks || []);
-  const player = {
-    captionsAvailable: getTextTracks().length > 0,
-    play: () => video.play(),
-    pause: () => video.pause(),
-    seek: (time) => { video.currentTime = time; },
-    getCurrentTime: () => video.currentTime || 0,
-    getDuration: () => video.duration,
-    getVolume: () => video.muted ? 0 : video.volume,
-    isPlaying: () => !video.paused && !video.ended,
-    setVolume: (volume) => { video.muted = false; video.volume = volume; },
-    setRate: (rate) => { video.playbackRate = rate; },
-    getPlaybackRate: () => video.playbackRate,
-    toggleCaptions: () => {
-      const tracks = getTextTracks();
-      const showing = tracks.find((track) => track.mode === "showing");
-      if (showing) showing.mode = "disabled";
-      else if (tracks[0]) tracks[0].mode = "showing";
-      player.captionsOn = !showing;
-      elements.captions.setAttribute("aria-pressed", String(player.captionsOn));
-    },
-    destroy: () => {
-      video.pause();
-      video.removeAttribute("src");
-      video.load();
-    }
-  };
-  activePlayer = player;
-  video.addEventListener("loadedmetadata", () => {
-    if (sequence !== generation) return;
-    document.querySelector(".player-card").classList.remove("is-loading");
-    player.captionsAvailable = getTextTracks().length > 0;
-    setControlsEnabled(true);
-    beginSync();
-    elements.embedToggle.hidden = Boolean(source.local);
-    setStatus(source.local ? "Playing a local file. It stays on this device." : "Video ready. Make it yours.");
-  });
-  video.addEventListener("durationchange", updateControls);
-  video.addEventListener("timeupdate", updateControls);
-  video.addEventListener("play", updateControls);
-  video.addEventListener("pause", updateControls);
-  video.addEventListener("error", () => {
-    if (sequence === generation) {
-      document.querySelector(".player-card").classList.remove("is-loading");
-      setStatus("The video could not be loaded. Check the URL and that the file is publicly accessible.", true);
-    }
-  });
-  video.load();
-}
-
-function loadYouTubeApi() {
-  if (window.YT?.Player) return Promise.resolve(window.YT);
-  if (youtubeApiPromise) return youtubeApiPromise;
-  youtubeApiPromise = new Promise((resolve, reject) => {
-    const previousCallback = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => {
-      if (typeof previousCallback === "function") previousCallback();
-      resolve(window.YT);
-    };
-    const script = document.createElement("script");
-    script.src = "https://www.youtube.com/iframe_api";
-    script.onerror = () => reject(new Error("Could not load the YouTube player."));
-    document.head.append(script);
-  });
-  return youtubeApiPromise;
-}
-
-async function bindYouTube(source, sequence) {
-  setStatus("Loading YouTube player…");
-  const YT = await loadYouTubeApi();
-  if (sequence !== generation) return;
-  const mount = document.createElement("div");
-  mount.className = "provider-frame";
-  mount.id = `youtube-player-${sequence}`;
-  elements.stage.replaceChildren(mount);
-  elements.empty.hidden = true;
-
-  const player = new YT.Player(mount.id, {
-    videoId: source.id,
-    playerVars: { autoplay: 0, controls: 0, playsinline: 1, rel: 0, modestbranding: 1, origin: location.origin },
-    events: {
-      onReady: (event) => {
-        if (sequence !== generation) return;
-        document.querySelector(".player-card").classList.remove("is-loading");
-        const yt = event.target;
-        activePlayer = {
-          captionsAvailable: typeof yt.loadModule === "function",
-          play: () => yt.playVideo(),
-          pause: () => yt.pauseVideo(),
-          seek: (time) => yt.seekTo(time, true),
-          getCurrentTime: () => yt.getCurrentTime(),
-          getDuration: () => yt.getDuration(),
-          getVolume: () => yt.getVolume() / 100,
-          isPlaying: () => yt.getPlayerState() === YT.PlayerState.PLAYING,
-          setVolume: (volume) => yt.setVolume(Math.round(volume * 100)),
-          setRate: (rate) => yt.setPlaybackRate(rate),
-          getPlaybackRate: () => yt.getPlaybackRate(),
-          toggleCaptions: () => {
-            activePlayer.captionsOn = !activePlayer.captionsOn;
-            if (activePlayer.captionsOn) yt.loadModule("captions");
-            else yt.unloadModule("captions");
-            elements.captions.setAttribute("aria-pressed", String(activePlayer.captionsOn));
-          },
-          destroy: () => yt.destroy()
-        };
-        setControlsEnabled(true);
-        beginSync();
-        elements.embedToggle.hidden = false;
-        setStatus("YouTube video ready.");
-      },
-      onStateChange: () => { if (sequence === generation) updateControls(); },
-      onError: () => {
-        if (sequence === generation) {
-          document.querySelector(".player-card").classList.remove("is-loading");
-          setStatus("YouTube could not play this video. It may be private or embedding may be disabled.", true);
-        }
-      }
-    }
-  });
-  activePlayer = { destroy: () => player.destroy() };
-}
-
-function loadVimeoApi() {
-  if (window.Vimeo?.Player) return Promise.resolve(window.Vimeo);
-  if (vimeoApiPromise) return vimeoApiPromise;
-  vimeoApiPromise = new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = "https://player.vimeo.com/api/player.js";
-    script.onload = () => resolve(window.Vimeo);
-    script.onerror = () => reject(new Error("Could not load the Vimeo player."));
-    document.head.append(script);
-  });
-  return vimeoApiPromise;
-}
-
-async function bindVimeo(source, sequence) {
-  setStatus("Loading Vimeo player…");
-  const Vimeo = await loadVimeoApi();
-  if (sequence !== generation) return;
-  const iframe = document.createElement("iframe");
-  iframe.className = "provider-frame";
-  iframe.title = "Vimeo video player";
-  iframe.allow = "autoplay; fullscreen; picture-in-picture";
-  iframe.allowFullscreen = true;
-  iframe.src = `https://player.vimeo.com/video/${encodeURIComponent(source.id)}?api=1&controls=0&title=0&byline=0&portrait=0`;
-  elements.stage.replaceChildren(iframe);
-  elements.empty.hidden = true;
-  const vimeo = new Vimeo.Player(iframe);
-  const state = { time: 0, duration: 0, volume: 1, playing: false, rate: 1, captionsAvailable: false, captionsOn: false };
-  activePlayer = {
-    captionsAvailable: false,
-    play: () => vimeo.play(),
-    pause: () => vimeo.pause(),
-    seek: (time) => vimeo.setCurrentTime(time),
-    getCurrentTime: () => state.time,
-    getDuration: () => state.duration,
-    getVolume: () => state.volume,
-    isPlaying: () => state.playing,
-    setVolume: (volume) => vimeo.setVolume(volume),
-    setRate: (rate) => vimeo.setPlaybackRate(rate),
-    getPlaybackRate: () => state.rate,
-    toggleCaptions: async () => {
-      try {
-        if (state.captionsOn) {
-          await vimeo.disableTextTrack();
-          state.captionsOn = false;
-        } else {
-          const tracks = await vimeo.getTextTracks();
-          if (!tracks.length) throw new Error("No caption tracks are available for this video.");
-          await vimeo.enableTextTrack(tracks[0].language, tracks[0].kind);
-          state.captionsOn = true;
-        }
-        elements.captions.setAttribute("aria-pressed", String(state.captionsOn));
-      } catch (error) {
-        setStatus(error.message || "Captions are unavailable for this Vimeo video.", true);
-      }
-    },
-    destroy: () => vimeo.destroy()
-  };
-  vimeo.on("loaded", async (data) => {
-    if (sequence !== generation) return;
-    document.querySelector(".player-card").classList.remove("is-loading");
-    state.duration = data.duration || 0;
-    try {
-      state.captionsAvailable = (await vimeo.getTextTracks()).length > 0;
-    } catch {
-      state.captionsAvailable = false;
-    }
-    if (sequence !== generation) return;
-    activePlayer.captionsAvailable = state.captionsAvailable;
-    setControlsEnabled(true);
-    beginSync();
-    elements.embedToggle.hidden = false;
-    setStatus("Vimeo video ready.");
-  });
-  vimeo.on("timeupdate", (data) => { state.time = data.seconds; state.duration = data.duration; updateControls(); });
-  vimeo.on("play", () => { state.playing = true; updateControls(); });
-  vimeo.on("pause", () => { state.playing = false; updateControls(); });
-  vimeo.on("volumechange", (data) => { state.volume = data.volume; updateControls(); });
-  vimeo.on("playbackratechange", (data) => { state.rate = data.playbackRate; updateControls(); });
-  vimeo.on("error", () => {
-    if (sequence === generation) {
-      document.querySelector(".player-card").classList.remove("is-loading");
-      setStatus("Vimeo could not play this video. It may be private or embedding may be disabled.", true);
-    }
-  });
 }
 
 async function loadSource(raw, localFile = null) {
   clearPlayer();
-  document.querySelector(".player-card").classList.add("is-loading");
   const sequence = generation;
+  elements.card.classList.add("is-loading");
   try {
     let source;
+    let media;
     if (localFile) {
       localObjectUrl = URL.createObjectURL(localFile);
       source = { type: "file", url: localObjectUrl, local: true };
+      media = document.createElement("video");
+      media.playsInline = true;
+      media.preload = "metadata";
+      media.src = localObjectUrl;
       setStatus(`Loading ${localFile.name}…`);
     } else {
       source = classifySource(raw);
       elements.source.value = source.url;
-      setStatus("Loading video…");
+      if (source.type === "file") {
+        media = document.createElement("video");
+        media.playsInline = true;
+        media.preload = "metadata";
+        media.src = source.url;
+      } else {
+        media = document.createElement("div");
+        media.dataset.plyrProvider = source.type;
+        media.dataset.plyrEmbedId = source.id;
+      }
+      setStatus(`Loading ${source.type === "file" ? "video" : source.type}…`);
     }
-    if (source.type === "youtube") await bindYouTube(source, sequence);
-    else if (source.type === "vimeo") await bindVimeo(source, sequence);
-    else bindDirectVideo(source, sequence);
+    attachPlayer(media, source, sequence);
   } catch (error) {
     if (sequence !== generation) return;
     clearPlayer();
@@ -383,15 +260,20 @@ async function loadSource(raw, localFile = null) {
 }
 
 function buildEmbedCode() {
-  if (!activePlayer || !elements.source.value) return "";
+  if (!player || !elements.source.value) return "";
   const source = classifySource(elements.source.value);
-  if (source.type === "file") return "";
   const embedUrl = new URL(location.href);
   embedUrl.search = "";
   embedUrl.hash = "";
   embedUrl.searchParams.set("src", source.url);
   embedUrl.searchParams.set("embed", "1");
-  return `<iframe src="${embedUrl.href}" title="Embedded video player" width="640" height="360" frameborder="0" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen loading="lazy"></iframe>`;
+  embedUrl.searchParams.set("brand", settings.brand);
+  if (settings.logo) embedUrl.searchParams.set("logo", settings.logo);
+  embedUrl.searchParams.set("accent", settings.accent);
+  embedUrl.searchParams.set("radius", settings.radius);
+  embedUrl.searchParams.set("ratio", settings.ratio);
+  const title = `${settings.brand || "Embedded"} video player`;
+  return `<iframe src="${embedUrl.href}" title="${escapeHtml(title)}" style="width:100%;aspect-ratio:${settings.ratio.replaceAll(" ", "")};border:0;border-radius:${settings.radius}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen loading="lazy"></iframe>`;
 }
 
 elements.form.addEventListener("submit", (event) => {
@@ -410,61 +292,27 @@ elements.file.addEventListener("change", () => {
   elements.file.value = "";
 });
 
-elements.play.addEventListener("click", async () => {
-  if (!activePlayer) return;
-  try {
-    if (activePlayer.isPlaying()) await activePlayer.pause();
-    else await activePlayer.play();
-  } catch (error) {
-    setStatus(error.message || "Playback could not start.", true);
+elements.brandName.addEventListener("input", () => {
+  updateSettings({ brand: elements.brandName.value.trim().slice(0, 40) });
+});
+elements.logoUrl.addEventListener("change", () => {
+  const value = elements.logoUrl.value.trim();
+  if (!isValidLogoUrl(value)) {
+    elements.logoUrl.setCustomValidity("Use a complete HTTPS image URL.");
+    elements.logoUrl.reportValidity();
+    return;
   }
-  updateControls();
+  elements.logoUrl.setCustomValidity("");
+  updateSettings({ logo: value });
 });
-elements.mute.addEventListener("click", async () => {
-  if (!activePlayer) return;
-  try {
-    await activePlayer.setVolume(activePlayer.getVolume() > 0 ? 0 : Number(elements.volume.value) || 1);
-    updateControls();
-  } catch (error) {
-    setStatus(error.message || "Volume could not be changed.", true);
-  }
+elements.logo.addEventListener("error", () => {
+  elements.logo.hidden = true;
+  setStatus("The logo image could not be loaded. Check the HTTPS image URL.", true);
 });
-elements.seek.addEventListener("input", () => {
-  if (activePlayer) activePlayer.seek(Number(elements.seek.value) / 10);
-});
-elements.volume.addEventListener("input", async () => {
-  if (!activePlayer) return;
-  try {
-    await activePlayer.setVolume(Number(elements.volume.value));
-    updateControls();
-  } catch (error) {
-    setStatus(error.message || "Volume could not be changed.", true);
-  }
-});
-elements.speed.addEventListener("change", async () => {
-  if (!activePlayer?.setRate) return;
-  try {
-    await activePlayer.setRate(Number(elements.speed.value));
-  } catch (error) {
-    setStatus(error.message || "This source does not support playback speed changes.", true);
-    elements.speed.value = String(activePlayer.getPlaybackRate?.() || 1);
-  }
-});
-elements.captions.addEventListener("click", async () => {
-  try {
-    await activePlayer?.toggleCaptions?.();
-  } catch (error) {
-    setStatus(error.message || "Captions could not be changed.", true);
-  }
-});
-elements.fullscreen.addEventListener("click", async () => {
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await elements.stage.requestFullscreen();
-  } catch (error) {
-    setStatus(error.message || "Fullscreen is unavailable.", true);
-  }
-});
+elements.accent.addEventListener("input", () => updateSettings({ accent: elements.accent.value }));
+elements.corners.addEventListener("change", () => updateSettings({ radius: elements.corners.value }));
+elements.ratio.addEventListener("change", () => updateSettings({ ratio: elements.ratio.value }));
+elements.reset.addEventListener("click", () => updateSettings({ ...defaults }));
 elements.embedToggle.addEventListener("click", () => {
   const expanded = elements.embedToggle.getAttribute("aria-expanded") === "true";
   elements.embedToggle.setAttribute("aria-expanded", String(!expanded));
@@ -491,9 +339,14 @@ elements.copyEmbed.addEventListener("click", async () => {
   }
 });
 
+settings = readStoredSettings();
+applySettings();
+
 const embedParameters = new URLSearchParams(location.search);
 if (embedParameters.get("embed") === "1") {
   elements.body.classList.add("embed-mode");
+  settings = readEmbedSettings(embedParameters);
+  applySettings();
   const source = embedParameters.get("src");
   if (source) loadSource(source);
   else setStatus("No video source was provided.", true);

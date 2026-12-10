@@ -7,7 +7,9 @@
     <meta name="description" content="A clean, custom video player with shareable embeds.">
     <title>Frameplay — Video player</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/plyr@3.7.8/dist/plyr.css">
     <link rel="stylesheet" href="styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/plyr@3.7.8/dist/plyr.min.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -27,6 +29,38 @@
       </section>
 
       <section class="player-column" aria-label="Video player">
+        <details class="customizer" id="customizer">
+          <summary><span>✳</span> Customize your player <span class="customizer-hint">Brand · color · shape</span></summary>
+          <div class="customizer-grid">
+            <label class="custom-field">Player name
+              <input id="brand-name" type="text" maxlength="40" placeholder="Frameplay" autocomplete="off">
+            </label>
+            <label class="custom-field">Logo URL <span class="field-note">optional, HTTPS image</span>
+              <input id="brand-logo-url" type="url" placeholder="https://example.com/logo.png" autocomplete="url" spellcheck="false">
+            </label>
+            <label class="custom-field color-field">Accent color
+              <span class="color-picker-wrap"><input id="accent-color" type="color" value="#c5f277"><span id="accent-value">#C5F277</span></span>
+            </label>
+            <label class="custom-field">Corner style
+              <select id="corner-style">
+                <option value="0px">Square</option>
+                <option value="8px">Soft</option>
+                <option value="16px" selected>Rounded</option>
+                <option value="24px">Extra round</option>
+              </select>
+            </label>
+            <label class="custom-field">Video shape
+              <select id="aspect-ratio">
+                <option value="16 / 9" selected>Widescreen · 16:9</option>
+                <option value="4 / 3">Classic · 4:3</option>
+                <option value="1 / 1">Square · 1:1</option>
+                <option value="21 / 9">Cinema · 21:9</option>
+              </select>
+            </label>
+            <button class="reset-custom" id="reset-custom" type="button">Reset design</button>
+          </div>
+        </details>
+
         <form class="source-panel" id="source-form">
           <label for="source-url">Video link</label>
           <div class="source-row">
@@ -47,33 +81,9 @@
               <span class="play-orb" aria-hidden="true">▶</span>
               <p>Your next favorite video goes here.</p>
             </div>
-          </div>
-          <div class="player-controls" aria-label="Playback controls">
-            <div class="timeline-row">
-              <span class="time-label" id="current-time">0:00</span>
-              <input id="seek" class="range seek-range" aria-label="Seek" type="range" min="0" max="1000" value="0" disabled>
-              <span class="time-label" id="duration">0:00</span>
-            </div>
-            <div class="control-row">
-              <div class="control-group">
-                <button class="icon-button" id="play-pause" type="button" aria-label="Play" disabled><span aria-hidden="true">▶</span></button>
-                <button class="icon-button" id="mute" type="button" aria-label="Mute" disabled><span aria-hidden="true">◖</span></button>
-                <input id="volume" class="range volume-range" aria-label="Volume" type="range" min="0" max="1" step="0.05" value="1" disabled>
-              </div>
-              <div class="control-group control-options">
-                <button class="text-button" id="captions" type="button" aria-pressed="false" disabled>CC</button>
-                <label class="speed-label" for="speed">Speed</label>
-                <select id="speed" aria-label="Playback speed" disabled>
-                  <option value="0.5">0.5×</option>
-                  <option value="0.75">0.75×</option>
-                  <option value="1" selected>1×</option>
-                  <option value="1.25">1.25×</option>
-                  <option value="1.5">1.5×</option>
-                  <option value="1.75">1.75×</option>
-                  <option value="2">2×</option>
-                </select>
-                <button class="icon-button" id="fullscreen" type="button" aria-label="Enter fullscreen" disabled><span aria-hidden="true">⛶</span></button>
-              </div>
+            <div class="player-watermark" id="player-watermark" aria-label="Player branding">
+              <img id="brand-logo" alt="" hidden>
+              <span id="watermark-name">frameplay</span>
             </div>
           </div>
         </div>
