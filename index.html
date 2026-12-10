@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111312">
+    <meta name="description" content="A clean, custom video player with shareable embeds.">
+    <title>Frameplay — Video player</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="./" aria-label="Frameplay home">
+        <span class="brand-mark" aria-hidden="true">F</span>
+        <span>frameplay</span>
+      </a>
+      <span class="header-note">Your videos, in focus.</span>
+    </header>
+
+    <main class="layout">
+      <section class="intro" aria-labelledby="page-title">
+        <p class="eyebrow"><span class="live-dot"></span> A better way to watch</p>
+        <h1 id="page-title">Make room<br>for <span>play.</span></h1>
+        <p class="intro-copy">One thoughtful player for your videos. Add a link or choose a file, then share it anywhere.</p>
+      </section>
+
+      <section class="player-column" aria-label="Video player">
+        <form class="source-panel" id="source-form">
+          <label for="source-url">Video link</label>
+          <div class="source-row">
+            <input id="source-url" name="source" type="url" placeholder="Paste an MP4, YouTube, or Vimeo link" autocomplete="url" spellcheck="false">
+            <button class="button button-primary" type="submit">Load video <span aria-hidden="true">↗</span></button>
+          </div>
+          <div class="source-footer">
+            <span>MP4 · WebM · YouTube · Vimeo</span>
+            <span class="or-label">or</span>
+            <label class="file-picker" for="video-file">Choose a file <span aria-hidden="true">＋</span></label>
+            <input id="video-file" class="visually-hidden" type="file" accept="video/*">
+          </div>
+        </form>
+
+        <div class="player-card">
+          <div class="player-stage" id="player-stage">
+            <div class="empty-state" id="empty-state">
+              <span class="play-orb" aria-hidden="true">▶</span>
+              <p>Your next favorite video goes here.</p>
+            </div>
+          </div>
+          <div class="player-controls" aria-label="Playback controls">
+            <div class="timeline-row">
+              <span class="time-label" id="current-time">0:00</span>
+              <input id="seek" class="range seek-range" aria-label="Seek" type="range" min="0" max="1000" value="0" disabled>
+              <span class="time-label" id="duration">0:00</span>
+            </div>
+            <div class="control-row">
+              <div class="control-group">
+                <button class="icon-button" id="play-pause" type="button" aria-label="Play" disabled><span aria-hidden="true">▶</span></button>
+                <button class="icon-button" id="mute" type="button" aria-label="Mute" disabled><span aria-hidden="true">◖</span></button>
+                <input id="volume" class="range volume-range" aria-label="Volume" type="range" min="0" max="1" step="0.05" value="1" disabled>
+              </div>
+              <div class="control-group control-options">
+                <button class="text-button" id="captions" type="button" aria-pressed="false" disabled>CC</button>
+                <label class="speed-label" for="speed">Speed</label>
+                <select id="speed" aria-label="Playback speed" disabled>
+                  <option value="0.5">0.5×</option>
+                  <option value="0.75">0.75×</option>
+                  <option value="1" selected>1×</option>
+                  <option value="1.25">1.25×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="1.75">1.75×</option>
+                  <option value="2">2×</option>
+                </select>
+                <button class="icon-button" id="fullscreen" type="button" aria-label="Enter fullscreen" disabled><span aria-hidden="true">⛶</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="player-meta">
+          <p class="status" id="status" role="status" aria-live="polite">Ready when you are.</p>
+          <button class="embed-toggle" id="embed-toggle" type="button" aria-expanded="false" hidden>Get embed code <span aria-hidden="true">↓</span></button>
+        </div>
+        <section class="embed-panel" id="embed-panel" hidden aria-labelledby="embed-title">
+          <div>
+            <h2 id="embed-title">Take it with you</h2>
+            <p>Paste this snippet into your website. The video link needs to be publicly reachable.</p>
+          </div>
+          <div class="embed-code-row">
+            <textarea id="embed-code" readonly rows="3" aria-label="Iframe embed code"></textarea>
+            <button class="button button-secondary" id="copy-embed" type="button">Copy code</button>
+          </div>
+        </section>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <span>Made for the moments worth watching.</span>
+      <span>Local files stay on your device.</span>
+    </footer>
+  </body>
+</html>

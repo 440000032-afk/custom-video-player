@@ -1,2 +1,37 @@
-# custom-video-player
-A custom video player with shareable iframe embeds for direct video, YouTube, and Vimeo sources.
+# Frameplay
+
+A lightweight, responsive video player with custom controls and shareable iframe embeds. It uses plain HTML, CSS, and JavaScript; no build step or package install is required.
+
+## Run locally
+
+Serve this directory over HTTP (the YouTube and Vimeo player APIs expect a web page):
+
+```sh
+python3 -m http.server 8000
+```
+
+Open [http://localhost:8000](http://localhost:8000), then paste a video URL or choose a local video file.
+
+## Supported sources
+
+- Direct MP4 and WebM URLs
+- YouTube video links
+- Vimeo video links
+- Local video files for private, in-browser preview
+
+The player provides play/pause, seeking, volume, fullscreen, and playback speed controls. Captions are enabled when the source exposes a caption track. Provider features, video privacy settings, and domain embedding restrictions may limit which controls work.
+
+## Embed a video
+
+1. Load a publicly accessible direct video URL, YouTube video, or Vimeo video.
+2. Select **Get embed code** and copy the iframe snippet.
+3. Deploy this project to a public HTTPS URL before using the snippet on another site.
+
+The generated embed uses the current page URL with `?src=<video-url>&embed=1`. The source video must allow playback from the page where the player is hosted. Local files cannot be shared as embeds because their browser-only file URLs are not available to other visitors.
+
+## Notes
+
+- A remote MP4/WebM host must permit browser playback (including any required CORS or cross-origin policy).
+- YouTube/Vimeo videos must be public or otherwise playable by the viewer, and the owner must allow embedding.
+- Caption controls only activate when a source exposes caption tracks.
+- This project does not upload or store video files.
