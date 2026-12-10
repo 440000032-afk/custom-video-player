@@ -25,9 +25,15 @@ The player provides play/pause, seeking, volume, fullscreen, and playback speed 
 
 1. Load a publicly accessible direct video URL, YouTube video, or Vimeo video.
 2. Select **Get embed code** and copy the iframe snippet.
-3. Deploy this project to a public HTTPS URL before using the snippet on another site.
+3. Deploy this project to GitHub Pages or another public HTTPS URL before using the snippet on another site.
 
 The generated embed uses the current page URL with `?src=<video-url>&embed=1`. The source video must allow playback from the page where the player is hosted. Local files cannot be shared as embeds because their browser-only file URLs are not available to other visitors.
+
+## Deploy to GitHub Pages
+
+The included GitHub Actions workflow deploys the site on every push to `main`. In **Settings → Pages**, select **GitHub Actions** as the build and deployment source if it is not selected automatically. Once the workflow completes, GitHub Pages shows the site URL in the Pages settings and the workflow run.
+
+GitHub Pages for a private repository requires an eligible GitHub plan. The repository remains private; do not change its visibility just to enable Pages.
 
 ## Notes
 
