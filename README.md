@@ -35,7 +35,7 @@ The generated embed uses the current page URL with `?src=<video-url>&embed=1`. T
 
 ## Deploy to GitHub Pages
 
-Before the first deploy, a repository owner must enable Pages in **Settings → Pages** and select **GitHub Actions** as the build and deployment source. The workflow's default `GITHUB_TOKEN` cannot enable Pages for the repository. After Pages is enabled, the workflow deploys the site on every push to `main`; the site URL appears in the Pages settings and workflow run.
+In **Settings → Pages**, select **GitHub Actions** as the build and deployment source. Once selected, the workflow deploys the site on every push to `main`; the site URL appears in the Pages settings and workflow run.
 
 GitHub Pages for a private repository requires an eligible GitHub plan. The repository remains private; do not change its visibility just to enable Pages.
 
