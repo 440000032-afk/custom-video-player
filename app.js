@@ -138,7 +138,8 @@ function applySettings() {
   playerControls.forEach((control) => {
     elements.stage.classList.toggle(`hide-${control}`, !settings.controls.includes(control));
   });
-  elements.watermarkName.textContent = settings.brand || defaults.brand;
+  elements.watermarkName.textContent = settings.brand;
+  elements.watermarkName.parentElement.hidden = !settings.brand && !settings.logo;
   elements.logo.hidden = !settings.logo;
   if (settings.logo) elements.logo.src = settings.logo;
   else elements.logo.removeAttribute("src");
@@ -612,6 +613,7 @@ if (embedParameters.has("accent") || embedParameters.has("theme")) {
   applySettings();
 }
 if (embedParameters.get("embed") === "1") {
+  document.documentElement.classList.add("embed-mode");
   elements.body.classList.add("embed-mode");
   const source = embedParameters.get("src");
   if (source) loadSource(source);

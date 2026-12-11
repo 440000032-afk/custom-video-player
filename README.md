@@ -25,7 +25,7 @@ Open [http://localhost:8000](http://localhost:8000), then paste a video URL or c
 
 The player provides play/pause, seeking, volume, fullscreen, and playback speed controls. Captions are enabled when the source exposes a caption track. Provider features, video privacy settings, and domain embedding restrictions may limit which controls work.
 
-The appearance controls include a player name, optional HTTPS logo, accent color, corner style, video aspect ratio, and a set of theme presets. Embed codes preserve these settings, including which playback controls are visible.
+The appearance controls include an optional player name and HTTPS logo, accent color, corner style, video aspect ratio, and a set of theme presets. Embed codes preserve these settings, including which playback controls are visible. Embed backgrounds are transparent so the host page shows through around the video.
 
 Use **Share this theme** to copy a link with the current appearance and control visibility. Opening the link applies the theme in that browser; loading a video is still a separate step.
 
