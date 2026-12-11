@@ -57,7 +57,34 @@
                 <option value="21 / 9">Cinema · 21:9</option>
               </select>
             </label>
-            <button class="reset-custom" id="reset-custom" type="button">Reset design</button>
+            <label class="custom-field">Theme preset
+              <select id="theme-preset">
+                <option value="custom">Custom</option>
+                <option value="lime">Lime studio</option>
+                <option value="ocean">Deep ocean</option>
+                <option value="ember">Ember glow</option>
+                <option value="violet">Soft violet</option>
+              </select>
+            </label>
+            <fieldset class="control-choices">
+              <legend>Player controls</legend>
+              <label><input type="checkbox" data-player-control="play" checked> Play</label>
+              <label><input type="checkbox" data-player-control="progress" checked> Seek bar</label>
+              <label><input type="checkbox" data-player-control="current-time" checked> Time</label>
+              <label><input type="checkbox" data-player-control="mute" checked> Volume</label>
+              <label><input type="checkbox" data-player-control="captions" checked> Captions</label>
+              <label><input type="checkbox" data-player-control="settings" checked> Speed</label>
+              <label><input type="checkbox" data-player-control="pip" checked> Picture-in-picture</label>
+              <label><input type="checkbox" data-player-control="fullscreen" checked> Fullscreen</label>
+            </fieldset>
+            <div class="customizer-actions">
+              <button class="reset-custom" id="share-theme" type="button">Share this theme</button>
+              <button class="reset-custom" id="reset-custom" type="button">Reset design</button>
+            </div>
+            <div class="theme-share" id="theme-share-panel" hidden>
+              <label for="theme-share-url">Shareable theme link</label>
+              <div><input id="theme-share-url" type="url" readonly><button class="reset-custom" id="copy-theme" type="button">Copy</button></div>
+            </div>
           </div>
         </details>
 
@@ -67,6 +94,7 @@
             <input id="source-url" name="source" type="url" placeholder="Paste an MP4, YouTube, or Vimeo link" autocomplete="url" spellcheck="false">
             <button class="button button-primary" type="submit">Load video <span aria-hidden="true">↗</span></button>
           </div>
+          <button class="add-to-playlist" id="add-to-playlist" type="button">＋ Add link to playlist</button>
           <div class="source-footer">
             <span>MP4 · WebM · YouTube · Vimeo</span>
             <span class="or-label">or</span>
@@ -74,6 +102,15 @@
             <input id="video-file" class="visually-hidden" type="file" accept="video/*">
           </div>
         </form>
+
+        <section class="playlist" id="playlist" aria-labelledby="playlist-title">
+          <div class="playlist-heading">
+            <div><h2 id="playlist-title">Your playlist</h2><p id="playlist-count">Saved links are private to this browser.</p></div>
+            <button class="clear-playlist" id="clear-playlist" type="button" hidden>Clear all</button>
+          </div>
+          <ol class="playlist-items" id="playlist-items"></ol>
+          <p class="playlist-empty" id="playlist-empty">Add video links to build your queue.</p>
+        </section>
 
         <div class="player-card">
           <div class="player-stage" id="player-stage">

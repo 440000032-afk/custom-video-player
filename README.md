@@ -4,6 +4,8 @@ A lightweight, responsive video player with custom controls and shareable iframe
 
 Playback is powered by [Plyr](https://github.com/sampotts/plyr) (MIT), an open-source HTML5, YouTube, and Vimeo player. Its pinned 3.7.8 assets are loaded from jsDelivr. Player branding and appearance can be customized in the **Customize your player** panel; the settings are saved in this browser and included in generated embed codes.
 
+The playlist stores remote video links locally in your browser. Add links, reorder or remove them, and playback advances through the queue when a video ends. Local file selections cannot be persisted in the playlist.
+
 ## Run locally
 
 Serve this directory over HTTP (the YouTube and Vimeo player APIs expect a web page):
@@ -23,7 +25,9 @@ Open [http://localhost:8000](http://localhost:8000), then paste a video URL or c
 
 The player provides play/pause, seeking, volume, fullscreen, and playback speed controls. Captions are enabled when the source exposes a caption track. Provider features, video privacy settings, and domain embedding restrictions may limit which controls work.
 
-The appearance controls include a player name, optional HTTPS logo, accent color, corner style, and video aspect ratio. Embed codes preserve these settings so the hosted player keeps its selected branding and theme.
+The appearance controls include a player name, optional HTTPS logo, accent color, corner style, video aspect ratio, and a set of theme presets. Embed codes preserve these settings, including which playback controls are visible.
+
+Use **Share this theme** to copy a link with the current appearance and control visibility. Opening the link applies the theme in that browser; loading a video is still a separate step.
 
 ## Embed a video
 

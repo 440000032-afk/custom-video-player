@@ -21,23 +21,50 @@ const elements = {
   accentValue: document.querySelector("#accent-value"),
   corners: document.querySelector("#corner-style"),
   ratio: document.querySelector("#aspect-ratio"),
-  reset: document.querySelector("#reset-custom")
+  preset: document.querySelector("#theme-preset"),
+  controlChoices: document.querySelectorAll("[data-player-control]"),
+  shareTheme: document.querySelector("#share-theme"),
+  themeSharePanel: document.querySelector("#theme-share-panel"),
+  themeShareUrl: document.querySelector("#theme-share-url"),
+  copyTheme: document.querySelector("#copy-theme"),
+  reset: document.querySelector("#reset-custom"),
+  addToPlaylist: document.querySelector("#add-to-playlist"),
+  playlist: document.querySelector("#playlist"),
+  playlistItems: document.querySelector("#playlist-items"),
+  playlistEmpty: document.querySelector("#playlist-empty"),
+  playlistCount: document.querySelector("#playlist-count"),
+  clearPlaylist: document.querySelector("#clear-playlist")
 };
 
+const playerControls = [
+  "play", "progress", "current-time", "duration", "mute", "volume",
+  "captions", "settings", "pip", "fullscreen"
+];
+const themes = {
+  lime: { accent: "#c5f277", radius: "16px", ratio: "16 / 9" },
+  ocean: { accent: "#55d6c2", radius: "8px", ratio: "16 / 9" },
+  ember: { accent: "#ff9b70", radius: "8px", ratio: "21 / 9" },
+  violet: { accent: "#c3a6ff", radius: "24px", ratio: "4 / 3" }
+};
 const defaults = {
   brand: "frameplay",
   logo: "",
   accent: "#c5f277",
   radius: "16px",
-  ratio: "16 / 9"
+  ratio: "16 / 9",
+  preset: "lime",
+  controls: playerControls
 };
 const storageKey = "frameplay.customization.v1";
+const playlistStorageKey = "frameplay.playlist.v1";
 const allowedRadii = new Set(["0px", "8px", "16px", "24px"]);
 const allowedRatios = new Set(["16 / 9", "4 / 3", "1 / 1", "21 / 9"]);
 let settings = { ...defaults };
+let playlist = [];
 let player = null;
 let generation = 0;
 let localObjectUrl = null;
+let currentUrl = null;
 
 function setStatus(message, isError = false) {
   elements.status.textContent = message;
@@ -104,6 +131,13 @@ function applySettings() {
   elements.accentValue.textContent = settings.accent.toUpperCase();
   elements.corners.value = settings.radius;
   elements.ratio.value = settings.ratio;
+  elements.preset.value = settings.preset;
+  elements.controlChoices.forEach((checkbox) => {
+    checkbox.checked = settings.controls.includes(checkbox.dataset.playerControl);
+  });
+  playerControls.forEach((control) => {
+    elements.stage.classList.toggle(`hide-${control}`, !settings.controls.includes(control));
+  });
   elements.watermarkName.textContent = settings.brand || defaults.brand;
   elements.logo.hidden = !settings.logo;
   if (settings.logo) elements.logo.src = settings.logo;
@@ -135,7 +169,11 @@ function readStoredSettings() {
       logo: typeof stored.logo === "string" && isValidLogoUrl(stored.logo) ? stored.logo : defaults.logo,
       accent,
       radius: allowedRadii.has(stored.radius) ? stored.radius : defaults.radius,
-      ratio: allowedRatios.has(stored.ratio) ? stored.ratio : defaults.ratio
+      ratio: allowedRatios.has(stored.ratio) ? stored.ratio : defaults.ratio,
+      preset: typeof stored.preset === "string" && (stored.preset === "custom" || Object.hasOwn(themes, stored.preset))
+        ? stored.preset
+        : defaults.preset,
+      controls: validControls(stored.controls)
     };
   } catch {
     return { ...defaults };
@@ -148,13 +186,125 @@ function readEmbedSettings(parameters) {
   const accent = parameters.get("accent");
   const radius = parameters.get("radius");
   const ratio = parameters.get("ratio");
+  const preset = parameters.get("preset");
+  const controls = parameters.get("controls")?.split(",").filter((control) => playerControls.includes(control));
   return {
     brand: brand === null ? settings.brand : brand.slice(0, 40),
     logo: logo !== null && isValidLogoUrl(logo) ? logo : (logo === null ? settings.logo : ""),
     accent: accent !== null && CSS.supports("color", accent) ? accent : settings.accent,
     radius: radius !== null && allowedRadii.has(radius) ? radius : settings.radius,
-    ratio: ratio !== null && allowedRatios.has(ratio) ? ratio : settings.ratio
+    ratio: ratio !== null && allowedRatios.has(ratio) ? ratio : settings.ratio,
+    preset: preset !== null && (preset === "custom" || Object.hasOwn(themes, preset)) ? preset : settings.preset,
+    controls: controls ?? settings.controls
   };
+}
+
+function validControls(value) {
+  if (!Array.isArray(value)) return [...playerControls];
+  return [...new Set(value.filter((control) => playerControls.includes(control)))];
+}
+
+function readPlaylist() {
+  let stored;
+  try {
+    stored = JSON.parse(localStorage.getItem(playlistStorageKey) || "[]");
+    if (!Array.isArray(stored)) throw new Error("Saved playlist data is not a list.");
+  } catch {
+    setStatus("The saved playlist could not be read. Clear this browser's saved playlist to start fresh.", true);
+    return [];
+  }
+  const items = [];
+  for (const item of stored) {
+    if (!item || typeof item.url !== "string" || typeof item.title !== "string") {
+      setStatus("An invalid saved playlist item was skipped.", true);
+      continue;
+    }
+    try {
+      if (classifySource(item.url).url !== item.url) {
+        setStatus("An invalid saved playlist link was skipped.", true);
+        continue;
+      }
+      items.push({ url: item.url, title: item.title.slice(0, 100) });
+    } catch {
+      setStatus("An unsupported saved playlist link was skipped.", true);
+    }
+  }
+  return items;
+}
+
+function savePlaylist() {
+  try {
+    localStorage.setItem(playlistStorageKey, JSON.stringify(playlist));
+  } catch {
+    setStatus("The playlist could not be saved in this browser.", true);
+  }
+  renderPlaylist();
+}
+
+function renderPlaylist() {
+  elements.playlistItems.replaceChildren();
+  elements.playlistEmpty.hidden = playlist.length > 0;
+  elements.clearPlaylist.hidden = playlist.length === 0;
+  elements.playlistCount.textContent = playlist.length
+    ? `${playlist.length} ${playlist.length === 1 ? "video" : "videos"} · plays in order`
+    : "Saved links are private to this browser.";
+  playlist.forEach((item, index) => {
+    const row = document.createElement("li");
+    row.className = "playlist-item";
+    row.classList.toggle("is-current", currentUrl === item.url);
+    const playButton = document.createElement("button");
+    playButton.className = "playlist-play";
+    playButton.type = "button";
+    playButton.dataset.playUrl = item.url;
+    playButton.setAttribute("aria-label", `Play ${item.title}`);
+    playButton.textContent = item.title;
+    const source = document.createElement("span");
+    source.className = "playlist-source";
+    source.textContent = new URL(item.url).hostname.replace(/^www\./, "");
+    const up = document.createElement("button");
+    up.type = "button";
+    up.className = "playlist-action";
+    up.dataset.move = "-1";
+    up.dataset.index = String(index);
+    up.disabled = index === 0;
+    up.setAttribute("aria-label", `Move ${item.title} up`);
+    up.textContent = "↑";
+    const down = document.createElement("button");
+    down.type = "button";
+    down.className = "playlist-action";
+    down.dataset.move = "1";
+    down.dataset.index = String(index);
+    down.disabled = index === playlist.length - 1;
+    down.setAttribute("aria-label", `Move ${item.title} down`);
+    down.textContent = "↓";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "playlist-action playlist-remove";
+    remove.dataset.removeIndex = String(index);
+    remove.setAttribute("aria-label", `Remove ${item.title}`);
+    remove.textContent = "×";
+    row.append(playButton, source, up, down, remove);
+    elements.playlistItems.append(row);
+  });
+}
+
+function addToPlaylist(raw) {
+  try {
+    const source = classifySource(raw);
+    if (playlist.some((item) => item.url === source.url)) {
+      setStatus("That link is already in your playlist.");
+      return;
+    }
+    const url = new URL(source.url);
+    const title = source.type === "youtube" ? `YouTube · ${source.id}`
+      : source.type === "vimeo" ? `Vimeo · ${source.id}`
+        : url.pathname.split("/").filter(Boolean).at(-1) || url.hostname;
+    playlist.push({ url: source.url, title });
+    savePlaylist();
+    setStatus("Added to your playlist.");
+  } catch (error) {
+    setStatus(error.message || "That link could not be added.", true);
+  }
 }
 
 function clearPlayer() {
@@ -169,6 +319,8 @@ function clearPlayer() {
   elements.embedToggle.hidden = true;
   elements.embedPanel.hidden = true;
   elements.embedToggle.setAttribute("aria-expanded", "false");
+  currentUrl = null;
+  renderPlaylist();
   if (localObjectUrl) {
     URL.revokeObjectURL(localObjectUrl);
     localObjectUrl = null;
@@ -216,12 +368,33 @@ function attachPlayer(media, source, sequence) {
     elements.card.classList.remove("is-loading");
     setStatus("The player could not load this video. Check the URL and source permissions.", true);
   });
+  player.on("ended", () => {
+    if (sequence === generation) playNextPlaylistItem();
+  });
   if (source.type === "file") {
-    player.once("loadedmetadata", () => markReady(sequence, source));
+    player.once("loadedmetadata", () => {
+      markReady(sequence, source);
+      if (source.autoplay) player.play().catch(() => setStatus("The next video is ready. Press play to continue."));
+    });
+  } else if (source.autoplay) {
+    player.once("ready", () => {
+      if (sequence === generation) player.play().catch(() => setStatus("The next video is ready. Press play to continue."));
+    });
   }
 }
 
-async function loadSource(raw, localFile = null) {
+function playNextPlaylistItem() {
+  const index = playlist.findIndex((item) => item.url === currentUrl);
+  if (index < 0 || index >= playlist.length - 1) {
+    setStatus(index < 0 ? "Video finished." : "Playlist finished.");
+    return;
+  }
+  const next = playlist[index + 1];
+  setStatus(`Playing next: ${next.title}`);
+  loadSource(next.url, null, true);
+}
+
+async function loadSource(raw, localFile = null, autoplay = false) {
   clearPlayer();
   const sequence = generation;
   elements.card.classList.add("is-loading");
@@ -239,6 +412,8 @@ async function loadSource(raw, localFile = null) {
     } else {
       source = classifySource(raw);
       elements.source.value = source.url;
+      currentUrl = source.url;
+      renderPlaylist();
       if (source.type === "file") {
         media = document.createElement("video");
         media.playsInline = true;
@@ -251,6 +426,7 @@ async function loadSource(raw, localFile = null) {
       }
       setStatus(`Loading ${source.type === "file" ? "video" : source.type}…`);
     }
+    source.autoplay = autoplay;
     attachPlayer(media, source, sequence);
   } catch (error) {
     if (sequence !== generation) return;
@@ -272,8 +448,25 @@ function buildEmbedCode() {
   embedUrl.searchParams.set("accent", settings.accent);
   embedUrl.searchParams.set("radius", settings.radius);
   embedUrl.searchParams.set("ratio", settings.ratio);
+  embedUrl.searchParams.set("preset", settings.preset);
+  embedUrl.searchParams.set("controls", settings.controls.join(","));
   const title = `${settings.brand || "Embedded"} video player`;
   return `<iframe src="${embedUrl.href}" title="${escapeHtml(title)}" style="width:100%;aspect-ratio:${settings.ratio.replaceAll(" ", "")};border:0;border-radius:${settings.radius}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen loading="lazy"></iframe>`;
+}
+
+function buildThemeUrl() {
+  const url = new URL(location.href);
+  url.search = "";
+  url.hash = "";
+  url.searchParams.set("theme", "1");
+  url.searchParams.set("brand", settings.brand);
+  if (settings.logo) url.searchParams.set("logo", settings.logo);
+  url.searchParams.set("accent", settings.accent);
+  url.searchParams.set("radius", settings.radius);
+  url.searchParams.set("ratio", settings.ratio);
+  url.searchParams.set("preset", settings.preset);
+  url.searchParams.set("controls", settings.controls.join(","));
+  return url.href;
 }
 
 elements.form.addEventListener("submit", (event) => {
@@ -284,6 +477,43 @@ elements.form.addEventListener("submit", (event) => {
     return;
   }
   loadSource(elements.source.value.trim());
+});
+
+elements.addToPlaylist.addEventListener("click", () => {
+  const value = elements.source.value.trim();
+  if (!value) {
+    setStatus("Paste a video link to add it to your playlist.", true);
+    elements.source.focus();
+    return;
+  }
+  addToPlaylist(value);
+});
+
+elements.playlistItems.addEventListener("click", (event) => {
+  const target = event.target.closest("button");
+  if (!target) return;
+  if (target.dataset.playUrl) {
+    loadSource(target.dataset.playUrl);
+    return;
+  }
+  if (target.dataset.removeIndex !== undefined) {
+    playlist.splice(Number(target.dataset.removeIndex), 1);
+    savePlaylist();
+    return;
+  }
+  if (target.dataset.move !== undefined) {
+    const index = Number(target.dataset.index);
+    const destination = index + Number(target.dataset.move);
+    if (destination < 0 || destination >= playlist.length) return;
+    [playlist[index], playlist[destination]] = [playlist[destination], playlist[index]];
+    savePlaylist();
+  }
+});
+
+elements.clearPlaylist.addEventListener("click", () => {
+  playlist = [];
+  savePlaylist();
+  setStatus("Playlist cleared.");
 });
 
 elements.file.addEventListener("change", () => {
@@ -309,9 +539,40 @@ elements.logo.addEventListener("error", () => {
   elements.logo.hidden = true;
   setStatus("The logo image could not be loaded. Check the HTTPS image URL.", true);
 });
-elements.accent.addEventListener("input", () => updateSettings({ accent: elements.accent.value }));
-elements.corners.addEventListener("change", () => updateSettings({ radius: elements.corners.value }));
-elements.ratio.addEventListener("change", () => updateSettings({ ratio: elements.ratio.value }));
+elements.accent.addEventListener("input", () => updateSettings({ accent: elements.accent.value, preset: "custom" }));
+elements.corners.addEventListener("change", () => updateSettings({ radius: elements.corners.value, preset: "custom" }));
+elements.ratio.addEventListener("change", () => updateSettings({ ratio: elements.ratio.value, preset: "custom" }));
+elements.preset.addEventListener("change", () => {
+  const preset = elements.preset.value;
+  updateSettings(preset === "custom" ? { preset } : { ...themes[preset], preset });
+});
+elements.controlChoices.forEach((checkbox) => {
+  checkbox.addEventListener("change", () => {
+    const controls = new Set(settings.controls);
+    if (checkbox.checked) controls.add(checkbox.dataset.playerControl);
+    else controls.delete(checkbox.dataset.playerControl);
+    updateSettings({ controls: [...controls] });
+  });
+});
+elements.shareTheme.addEventListener("click", () => {
+  elements.themeShareUrl.value = buildThemeUrl();
+  elements.themeSharePanel.hidden = false;
+  elements.themeShareUrl.focus();
+  elements.themeShareUrl.select();
+  setStatus("Theme link ready to copy.");
+});
+elements.copyTheme.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(elements.themeShareUrl.value);
+    elements.copyTheme.textContent = "Copied!";
+    window.setTimeout(() => { elements.copyTheme.textContent = "Copy"; }, 1600);
+    setStatus("Theme link copied.");
+  } catch {
+    elements.themeShareUrl.focus();
+    elements.themeShareUrl.select();
+    setStatus("Clipboard access was denied. The selected theme link is ready to copy.", true);
+  }
+});
 elements.reset.addEventListener("click", () => updateSettings({ ...defaults }));
 elements.embedToggle.addEventListener("click", () => {
   const expanded = elements.embedToggle.getAttribute("aria-expanded") === "true";
@@ -341,12 +602,17 @@ elements.copyEmbed.addEventListener("click", async () => {
 
 settings = readStoredSettings();
 applySettings();
+playlist = readPlaylist();
+renderPlaylist();
 
 const embedParameters = new URLSearchParams(location.search);
+if (embedParameters.has("accent") || embedParameters.has("theme")) {
+  settings = readEmbedSettings(embedParameters);
+  settings.controls = validControls(settings.controls);
+  applySettings();
+}
 if (embedParameters.get("embed") === "1") {
   elements.body.classList.add("embed-mode");
-  settings = readEmbedSettings(embedParameters);
-  applySettings();
   const source = embedParameters.get("src");
   if (source) loadSource(source);
   else setStatus("No video source was provided.", true);
